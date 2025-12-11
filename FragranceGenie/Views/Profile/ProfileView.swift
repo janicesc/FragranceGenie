@@ -12,203 +12,283 @@ struct ProfileView: View {
     @State private var showImagePreview = false
     @State private var showShareSheet = false
     @State private var isDeleting = false
-    @State private var loadedQuizIds: Set<UUID> = [] // Track which quizzes have successfully loaded images
-    @State private var failedQuizIds: Set<UUID> = [] // Track which quizzes have failed to load images (after all retries)
+    @State private var showQuiz = false
+    @State private var loadedQuizIds: Set<UUID> = []
+    @State private var failedQuizIds: Set<UUID> = []
+    @State private var isEditingUsername = false
+    @State private var editedUsername: String = ""
+    
+    // Get username from UserDefaults or email
+    private var userName: String {
+        if let email = authService.currentUser?.email {
+            let userId = email.components(separatedBy: "@").first ?? "username"
+            // Check if custom username exists in UserDefaults
+            if let savedUsername = UserDefaults.standard.string(forKey: "username_\(authService.currentUser?.id.uuidString ?? "")"), !savedUsername.isEmpty {
+                return savedUsername
+            }
+            return userId
+        }
+        return "username"
+    }
     
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Header
-                    VStack(spacing: 8) {
-                        if let user = authService.currentUser {
-                            Text(user.email)
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                        }
-                        Text("Profile")
-                            .font(.title3)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.top)
-                    
-                    // Past Quiz Results Section
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Past Quiz Results")
-                            .font(.headline)
-                            .padding(.horizontal)
-                        
-                        if isLoading {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                        } else if quizHistory.isEmpty {
-                            VStack(spacing: 12) {
-                                Image(systemName: "photo.on.rectangle.angled")
-                                    .font(.system(size: 48))
-                                    .foregroundColor(.secondary)
-                                Text("No quiz results yet")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                                Text("Take a quiz to see your results here")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 40)
-                        } else {
-                            LazyVGrid(columns: [
-                                GridItem(.flexible(), spacing: 12),
-                                GridItem(.flexible(), spacing: 12)
-                            ], spacing: 12) {
-                                ForEach(quizHistory.filter { quiz in
-                                    // Show quizzes that have an image URL and haven't failed to load
-                                    quiz.generatedImageUrl != nil && !failedQuizIds.contains(quiz.id)
-                                }) { quiz in
-                                    QuizImageCard(
-                                        quiz: quiz,
-                                        onImageLoaded: {
-                                            // Track that this quiz's image loaded successfully
-                                            loadedQuizIds.insert(quiz.id)
-                                            // Remove from failed set if it was there
-                                            failedQuizIds.remove(quiz.id)
-                                        },
-                                        onImageFailed: {
-                                            // Track that this quiz's image failed to load (after all retries)
-                                            failedQuizIds.insert(quiz.id)
-                                        },
-                                        onTap: { image in
-                                            selectedImage = image
-                                            selectedQuiz = quiz
-                                            showImagePreview = true
-                                        }
-                                    )
-                                    .id(quiz.id) // Force refresh when quiz changes
+        NavigationStack {
+            ZStack {
+                // Background
+                Color.appBeige
+                    .ignoresSafeArea(.all)
+                
+                ScrollView {
+                    VStack(spacing: 0) {
+                        // Sign out icon at top right (same vertical position as Search bar)
+                        HStack {
+                            Spacer()
+                            Button(action: {
+                                Task {
+                                    do {
+                                        try await authService.signOut()
+                                    } catch {
+                                        errorMessage = "Failed to sign out: \(error.localizedDescription)"
+                                        showError = true
+                                    }
+                                }
+                            }) {
+                                ZStack {
+                                    // White circle background (only visible on press)
+                                    Circle()
+                                        .fill(Color.white)
+                                        .frame(width: 40, height: 40)
+                                        .opacity(0)
+                                    
+                                    // Black icon
+                                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.black)
                                 }
                             }
-                            .padding(.horizontal)
+                            .buttonStyle(SignOutButtonStyle())
                         }
-                    }
-                    
-                    // Settings Section
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Settings")
-                            .font(.headline)
-                            .padding(.horizontal)
+                        .padding(.horizontal, 24)
+                        .padding(.top, 8) // Match Search bar position
                         
-                        // Privacy Policy Link
-                        VStack(spacing: 0) {
-                            NavigationLink(destination: WebView(url: URL(string: "https://btinsley19.github.io/Privacy/")!)) {
+                        // Header with Username (centered) and edit functionality
+                        ZStack {
+                            if isEditingUsername {
+                                // Centered TextField for editing
+                                TextField("Username", text: $editedUsername)
+                                    .font(.appSerif(size: 24, weight: .regular))
+                                    .foregroundColor(.appMaroon)
+                                    .textFieldStyle(PlainTextFieldStyle())
+                                    .multilineTextAlignment(.center)
+                                    .autocapitalization(.none)
+                                    .autocorrectionDisabled()
+                                    .onSubmit {
+                                        saveUsername()
+                                    }
+                                    .frame(maxWidth: 200)
+                                    .frame(maxWidth: .infinity) // Center horizontally
+                                
+                                // Save and Cancel buttons positioned on the right side
                                 HStack {
-                                    Label("Privacy Policy", systemImage: "hand.raised.fill")
-                                        .foregroundColor(.primary)
                                     Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
+                                    
+                                    // Save button
+                                    Button(action: {
+                                        saveUsername()
+                                    }) {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(.appMaroon)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    .padding(.trailing, 8)
+                                    
+                                    // Cancel button
+                                    Button(action: {
+                                        isEditingUsername = false
+                                        editedUsername = ""
+                                    }) {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(.appMaroon)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    
+                                    // Spacer to push icons away from sign out button
+                                    Spacer()
+                                        .frame(width: 40)
                                 }
-                                .padding()
-                                .background(Color(.systemBackground))
+                            } else {
+                                // Centered username display
+                                HStack(spacing: 8) {
+                                    Spacer()
+                                    
+                                    Text("@\(userName)")
+                                        .font(.appSerif(size: 24, weight: .regular))
+                                        .foregroundColor(.appMaroon)
+                                    
+                                    // Pencil icon for editing
+                                    Button(action: {
+                                        editedUsername = userName
+                                        isEditingUsername = true
+                                    }) {
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(.appMaroon)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    
+                                    Spacer()
+                                }
                             }
                         }
-                        .background(Color(.systemBackground))
-                        .cornerRadius(12)
-                        .padding(.horizontal)
-                    }
-                    
-                    // Sign Out Button
-                    Button(action: {
-                        Task {
-                            do {
-                                try await authService.signOut()
-                            } catch {
-                                errorMessage = "Failed to sign out: \(error.localizedDescription)"
-                                showError = true
+                        .padding(.horizontal, 24)
+                        .padding(.top, 16)
+                        .padding(.bottom, 32)
+                        
+                        // Quiz Results Section
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text("Quiz Results")
+                                .font(.appMartinaPlantijn(size: 24, weight: .regular))
+                                .foregroundColor(.appMaroon)
+                            
+                            // Past Quiz Results - Swipeable horizontal list
+                            if isLoading {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 40)
+                            } else if quizHistory.filter({ quiz in
+                                quiz.generatedImageUrl != nil && !failedQuizIds.contains(quiz.id)
+                            }).isEmpty {
+                                VStack(spacing: 12) {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .font(.system(size: 48))
+                                        .foregroundColor(.appSecondaryGray)
+                                    Text("No quiz results yet")
+                                        .font(.system(size: 16, weight: .regular, design: .default))
+                                        .foregroundColor(.appSecondaryGray)
+                                    Text("Take a quiz to see your results here")
+                                        .font(.system(size: 14, weight: .regular, design: .default))
+                                        .foregroundColor(.appSecondaryGray)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 40)
+                            } else {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 12) {
+                                        ForEach(quizHistory.filter { quiz in
+                                            quiz.generatedImageUrl != nil && !failedQuizIds.contains(quiz.id)
+                                        }) { quiz in
+                                            QuizImageCard(
+                                                quiz: quiz,
+                                                onImageLoaded: {
+                                                    loadedQuizIds.insert(quiz.id)
+                                                    failedQuizIds.remove(quiz.id)
+                                                },
+                                                onImageFailed: {
+                                                    failedQuizIds.insert(quiz.id)
+                                                },
+                                                onTap: { image in
+                                                    selectedImage = image
+                                                    selectedQuiz = quiz
+                                                    showImagePreview = true
+                                                }
+                                            )
+                                            .id(quiz.id)
+                                        }
+                                    }
+                                    .padding(.horizontal, 4)
+                                }
                             }
                         }
-                    }) {
-                        Text("Sign Out")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.red)
-                            .cornerRadius(12)
+                        .padding(24)
+                        .background(Color.white)
+                        .cornerRadius(24) // Matching fragrance cards
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 16)
+                        
+                        // Privacy Policy
+                        NavigationLink(destination: PrivacyPolicyView()) {
+                            HStack {
+                                Text("Privacy Policy")
+                                    .font(.system(size: 18, weight: .regular, design: .default))
+                                    .foregroundColor(.appMaroon)
+                                
+                                Spacer()
+                                
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.appMaroon)
+                            }
+                            .padding(24)
+                            .background(Color.white)
+                            .cornerRadius(24) // Matching fragrance cards
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 100)
                     }
-                    .padding(.horizontal)
-                    .padding(.bottom)
                 }
             }
-            .navigationTitle("Profile")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                loadQuizHistory()
+        }
+        .navigationBarHidden(true)
+        .fullScreenCover(isPresented: $showQuiz) {
+            QuizView()
+        }
+        .sheet(isPresented: $showImagePreview) {
+            if let image = selectedImage {
+                ImagePreviewSheet(
+                    image: image,
+                    onShare: {
+                        showImagePreview = false
+                        showShareSheet = true
+                    },
+                    onDismiss: {
+                        showImagePreview = false
+                        selectedQuiz = nil
+                    },
+                    onDelete: {
+                        deleteQuizImage()
+                    },
+                    isDeleting: isDeleting
+                )
             }
-            .sheet(isPresented: $showImagePreview) {
-                if let image = selectedImage {
-                    ImagePreviewSheet(
-                        image: image,
-                        onShare: {
-                            showImagePreview = false
-                            showShareSheet = true
-                        },
-                        onDismiss: {
-                            showImagePreview = false
-                            selectedQuiz = nil
-                        },
-                        onDelete: {
-                            deleteQuizImage()
-                        },
-                        isDeleting: isDeleting
-                    )
-                } else {
-                    // Fallback if image is nil
-                    VStack {
-                        ProgressView()
-                        Text("Loading image...")
-                            .foregroundColor(.secondary)
-                            .padding()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemBackground))
-                }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            if let image = selectedImage {
+                ShareSheet(activityItems: [image])
             }
-            .sheet(isPresented: $showShareSheet) {
-                if let image = selectedImage {
-                    ShareSheet(activityItems: [image])
-                }
-            }
-            .alert("Error", isPresented: $showError) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(errorMessage ?? "An unknown error occurred")
-            }
-            .onAppear {
-                loadQuizHistory()
-            }
-            .refreshable {
-                loadQuizHistory()
-            }
+        }
+        .alert("Error", isPresented: $showError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage ?? "An unknown error occurred")
+        }
+        .onAppear {
+            loadQuizHistory()
+            // Initialize editedUsername with current username
+            editedUsername = userName
+        }
+        .refreshable {
+            loadQuizHistory()
         }
     }
     
+    // MARK: - Helper Methods
+    
     private func loadQuizHistory() {
-        isLoading = true
         Task {
             do {
                 let quizzes = try await quizService.fetchQuizHistory()
                 await MainActor.run {
                     quizHistory = quizzes
-                    // Reset loaded and failed quiz IDs - they will be repopulated as images load
                     loadedQuizIds.removeAll()
                     failedQuizIds.removeAll()
-                    isLoading = false
                 }
             } catch {
                 await MainActor.run {
                     errorMessage = "Failed to load quiz history: \(error.localizedDescription)"
                     showError = true
-                    isLoading = false
                 }
             }
         }
@@ -226,21 +306,18 @@ struct ProfileView: View {
         
         Task {
             do {
-                // Delete from Supabase Storage (if it's a file path, not a legacy URL)
                 if !imagePath.hasPrefix("http://") && !imagePath.hasPrefix("https://") && !imagePath.hasPrefix("file://") {
                     try await StorageService.shared.deleteQuizResultImage(filePath: imagePath)
                 }
                 
-                // Remove image URL from quiz in database
                 try await quizService.removeQuizImageUrl(quizId: quiz.id)
                 
-                // Close preview and reload quiz history
                 await MainActor.run {
                     showImagePreview = false
                     selectedImage = nil
                     selectedQuiz = nil
                     isDeleting = false
-                    loadQuizHistory() // Reload to reflect deletion
+                    loadQuizHistory()
                 }
             } catch {
                 await MainActor.run {
@@ -251,13 +328,109 @@ struct ProfileView: View {
             }
         }
     }
+    
+    private func saveUsername() {
+        // Trim whitespace
+        let trimmedUsername = editedUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // Validate username
+        guard !trimmedUsername.isEmpty else {
+            errorMessage = "Username cannot be empty"
+            showError = true
+            isEditingUsername = false
+            return
+        }
+        
+        // Save to UserDefaults
+        if let userId = authService.currentUser?.id.uuidString {
+            UserDefaults.standard.set(trimmedUsername, forKey: "username_\(userId)")
+        }
+        
+        // Exit editing mode
+        isEditingUsername = false
+        editedUsername = ""
+    }
+}
+
+// MARK: - Tag View
+
+struct TagView: View {
+    let text: String
+    
+    var body: some View {
+        Text(text)
+            .font(.system(size: 14, weight: .regular, design: .default))
+            .foregroundColor(.appMaroon)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color.appBeige)
+            .overlay(
+                RoundedRectangle(cornerRadius: 30)
+                    .stroke(Color.appMaroon, lineWidth: 1)
+            )
+            .cornerRadius(30)
+    }
+}
+
+// MARK: - Flow Layout
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = FlowResult(
+            in: proposal.width ?? 0,
+            subviews: subviews,
+            spacing: spacing
+        )
+        return result.size
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = FlowResult(
+            in: bounds.width,
+            subviews: subviews,
+            spacing: spacing
+        )
+        for (index, subview) in subviews.enumerated() {
+            subview.place(at: CGPoint(x: bounds.minX + result.frames[index].minX, y: bounds.minY + result.frames[index].minY), proposal: .unspecified)
+        }
+    }
+    
+    struct FlowResult {
+        var size: CGSize = .zero
+        var frames: [CGRect] = []
+        
+        init(in maxWidth: CGFloat, subviews: Subviews, spacing: CGFloat) {
+            var currentX: CGFloat = 0
+            var currentY: CGFloat = 0
+            var lineHeight: CGFloat = 0
+            
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                
+                if currentX + size.width > maxWidth && currentX > 0 {
+                    currentX = 0
+                    currentY += lineHeight + spacing
+                    lineHeight = 0
+                }
+                
+                frames.append(CGRect(x: currentX, y: currentY, width: size.width, height: size.height))
+                lineHeight = max(lineHeight, size.height)
+                currentX += size.width + spacing
+            }
+            
+            self.size = CGSize(width: maxWidth, height: currentY + lineHeight)
+        }
+    }
 }
 
 // MARK: - Quiz Image Card
+
 struct QuizImageCard: View {
     let quiz: Quiz
-    let onImageLoaded: () -> Void // Callback when image successfully loads
-    let onImageFailed: () -> Void // Callback when image fails to load (after all retries)
+    let onImageLoaded: () -> Void
+    let onImageFailed: () -> Void
     let onTap: (UIImage) -> Void
     @State private var image: UIImage?
     @State private var isLoading = true
@@ -270,9 +443,9 @@ struct QuizImageCard: View {
             onTap(image)
         }) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.systemGray6))
-                    .aspectRatio(0.75, contentMode: .fit)
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.appLightGray)
+                    .frame(width: 120, height: 160)
                 
                 if isLoading {
                     ProgressView()
@@ -280,11 +453,10 @@ struct QuizImageCard: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(width: 120, height: 160)
                         .clipped()
-                        .cornerRadius(12)
+                        .cornerRadius(16)
                 } else {
-                    // Still loading or failed - show loading indicator
                     ProgressView()
                 }
                 
@@ -295,12 +467,13 @@ struct QuizImageCard: View {
                         HStack {
                             Spacer()
                             Text(formatDate(createdAt))
-                                .font(.caption2)
+                                .font(.system(size: 10, weight: .medium, design: .default))
                                 .foregroundColor(.white)
-                                .padding(6)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
                                 .background(Color.black.opacity(0.6))
                                 .cornerRadius(6)
-                                .padding(8)
+                                .padding(6)
                         }
                     }
                 }
@@ -315,98 +488,71 @@ struct QuizImageCard: View {
     
     private func loadImage() {
         guard let imageUrl = quiz.generatedImageUrl else {
-            print("⚠️ QuizImageCard: No generatedImageUrl for quiz \(quiz.id)")
             isLoading = false
             hasFailed = true
             return
         }
         
-        // If we've already failed multiple times, don't retry
         if retryCount >= 3 {
-            print("❌ QuizImageCard: Max retries reached for quiz \(quiz.id)")
             isLoading = false
             hasFailed = true
             return
         }
         
-        print("📸 QuizImageCard: Loading image from: \(imageUrl) (attempt \(retryCount + 1))")
-        
-        // Handle HTTP/HTTPS URLs (legacy format or public bucket URLs)
-        // Also handle file paths (new format: stored as paths, not URLs)
         if imageUrl.hasPrefix("http://") || imageUrl.hasPrefix("https://") || !imageUrl.contains("://") {
-            // If it's a URL or a file path (doesn't contain ://), use StorageService
             Task {
                 do {
-                    print("📥 QuizImageCard: Attempting to download from StorageService...")
                     if let loadedImage = try await StorageService.shared.downloadImage(from: imageUrl) {
-                        print("✅ QuizImageCard: Successfully loaded image")
                         await MainActor.run {
                             image = loadedImage
                             isLoading = false
                             hasFailed = false
-                            onImageLoaded() // Notify parent that image loaded successfully
+                            onImageLoaded()
                         }
                     } else {
-                        print("❌ QuizImageCard: downloadImage returned nil")
                         await handleLoadFailure()
                     }
                 } catch {
-                    print("❌ QuizImageCard: Failed to load image from StorageService: \(error)")
-                    print("   Error details: \(error.localizedDescription)")
                     await handleLoadFailure()
                 }
             }
             return
         }
         
-        // Handle file:// URLs (legacy local storage)
         if imageUrl.hasPrefix("file://") {
-            print("📁 QuizImageCard: Attempting to load from file:// URL")
             if let url = URL(string: imageUrl),
                let imageData = try? Data(contentsOf: url),
                let loadedImage = UIImage(data: imageData) {
-                print("✅ QuizImageCard: Successfully loaded from file:// URL")
                 image = loadedImage
                 isLoading = false
                 hasFailed = false
-                onImageLoaded() // Notify parent that image loaded successfully
+                onImageLoaded()
                 return
-            } else {
-                print("❌ QuizImageCard: Failed to load from file:// URL")
             }
         }
         
-        // Try to extract file path and load directly (legacy local storage)
         if let url = URL(string: imageUrl) {
             let filePath = url.path
-            print("📁 QuizImageCard: Attempting to load from path: \(filePath)")
             if let imageData = try? Data(contentsOf: URL(fileURLWithPath: filePath)),
                let loadedImage = UIImage(data: imageData) {
-                print("✅ QuizImageCard: Successfully loaded from path")
                 image = loadedImage
                 isLoading = false
                 hasFailed = false
-                onImageLoaded() // Notify parent that image loaded successfully
+                onImageLoaded()
                 return
-            } else {
-                print("❌ QuizImageCard: Failed to load from path")
             }
         }
         
-        // Fallback: Try to construct path from quiz ID (legacy local storage)
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let imagePath = documentsPath.appendingPathComponent("quiz_\(quiz.id.uuidString).jpg")
-        print("📁 QuizImageCard: Attempting fallback load from: \(imagePath.path)")
         
         if let imageData = try? Data(contentsOf: imagePath),
            let loadedImage = UIImage(data: imageData) {
-            print("✅ QuizImageCard: Successfully loaded from fallback path")
             image = loadedImage
             isLoading = false
             hasFailed = false
-            onImageLoaded() // Notify parent that image loaded successfully
+            onImageLoaded()
         } else {
-            print("❌ QuizImageCard: All load attempts failed")
             Task {
                 await handleLoadFailure()
             }
@@ -418,11 +564,9 @@ struct QuizImageCard: View {
             retryCount += 1
         }
         
-        // If this is a recent quiz (created in last 5 minutes), retry after a delay
-        // This handles the case where the image is still uploading
         let shouldRetry = await MainActor.run {
             if let createdAt = quiz.createdAt,
-               Date().timeIntervalSince(createdAt) < 300, // 5 minutes
+               Date().timeIntervalSince(createdAt) < 300,
                retryCount < 3 {
                 return true
             }
@@ -430,17 +574,15 @@ struct QuizImageCard: View {
         }
         
         if shouldRetry {
-            print("🔄 QuizImageCard: Retrying in 2 seconds (quiz is recent, image may still be uploading)...")
-            try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             await MainActor.run {
                 loadImage()
             }
         } else {
-            // Give up after max retries or if quiz is old
             await MainActor.run {
                 isLoading = false
                 hasFailed = true
-                onImageFailed() // Notify parent that image failed to load
+                onImageFailed()
             }
         }
     }
@@ -453,7 +595,38 @@ struct QuizImageCard: View {
     }
 }
 
-// MARK: - Web View for Privacy Policy and Terms
+// MARK: - Sign Out Button Style
+
+struct SignOutButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                Circle()
+                    .fill(Color.white)
+                    .opacity(configuration.isPressed ? 1.0 : 0.0)
+            )
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Privacy Policy View
+
+struct PrivacyPolicyView: View {
+    var body: some View {
+        ZStack {
+            // Beige background
+            Color.appBeige
+                .ignoresSafeArea(.all)
+            
+            WebView(url: URL(string: "https://btinsley19.github.io/Privacy/")!)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Web View for Privacy Policy
+
 import WebKit
 
 struct WebView: UIViewRepresentable {
@@ -462,12 +635,17 @@ struct WebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
         webView.navigationDelegate = context.coordinator
+        webView.backgroundColor = UIColor(hex: "f5efea") // App beige background
+        webView.isOpaque = false // Allow background to show through
+        webView.scrollView.backgroundColor = UIColor(hex: "f5efea") // Beige background for scroll view
         return webView
     }
     
     func updateUIView(_ webView: WKWebView, context: Context) {
         let request = URLRequest(url: url)
         webView.load(request)
+        webView.backgroundColor = UIColor(hex: "f5efea") // Ensure beige background
+        webView.scrollView.backgroundColor = UIColor(hex: "f5efea")
     }
     
     func makeCoordinator() -> Coordinator {
@@ -475,9 +653,58 @@ struct WebView: UIViewRepresentable {
     }
     
     class Coordinator: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // Inject CSS to update background, remove top padding, center title, and add horizontal padding
+            let css = """
+                document.body.style.background = '#f5efea';
+                document.body.style.margin = '0';
+                document.body.style.padding = '0';
+                var container = document.querySelector('.container');
+                if (container) {
+                    container.style.paddingTop = '0';
+                    container.style.marginTop = '0';
+                    container.style.paddingLeft = '24px';
+                    container.style.paddingRight = '24px';
+                }
+                var h1 = document.querySelector('h1');
+                if (h1) {
+                    h1.style.marginTop = '0';
+                    h1.style.paddingTop = '0';
+                    h1.style.textAlign = 'center';
+                }
+            """
+            webView.evaluateJavaScript(css, completionHandler: nil)
+        }
+        
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             print("WebView failed to load: \(error.localizedDescription)")
         }
+    }
+}
+
+// MARK: - UIColor Hex Extension
+extension UIColor {
+    convenience init(hex: String) {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&int)
+        let a, r, g, b: UInt64
+        switch hex.count {
+        case 3: // RGB (12-bit)
+            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6: // RGB (24-bit)
+            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
+        case 8: // ARGB (32-bit)
+            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+        default:
+            (a, r, g, b) = (255, 0, 0, 0)
+        }
+        self.init(
+            red: CGFloat(r) / 255,
+            green: CGFloat(g) / 255,
+            blue: CGFloat(b) / 255,
+            alpha: CGFloat(a) / 255
+        )
     }
 }
 
@@ -486,4 +713,3 @@ struct WebView: UIViewRepresentable {
         .environmentObject(AuthService())
         .environmentObject(QuizService())
 }
-

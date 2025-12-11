@@ -13,6 +13,7 @@ class QuizService: ObservableObject {
     @Published var pendingQuiz: PendingQuiz?
     
     struct PendingQuiz: Codable {
+        let gender: String?
         let feelings: [String]
         let scentFamilies: [String]
         let budgets: [Int]?
@@ -75,14 +76,15 @@ class QuizService: ObservableObject {
     
     /// Get recommendations without authentication (for guest mode)
     /// Calculates recommendations but doesn't save to database
-    func getRecommendationsWithoutAuth(feelings: [String], scentFamilies: [String], budgets: [Int]?) async throws -> [Fragrance] {
+    func getRecommendationsWithoutAuth(gender: String?, feelings: [String], scentFamilies: [String], budgets: [Int]?) async throws -> [Fragrance] {
         isLoading = true
         errorMessage = nil
         
         defer { isLoading = false }
         
-        // Store pending quiz data
+        // Store pending quiz data (including gender for restoration)
         pendingQuiz = PendingQuiz(
+            gender: gender,
             feelings: feelings,
             scentFamilies: scentFamilies,
             budgets: budgets
@@ -106,6 +108,7 @@ class QuizService: ObservableObject {
         }
         
         // Save the quiz using the authenticated submitQuiz method
+        // Note: gender is not saved to database, only used for filtering recommendations
         _ = try await submitQuiz(
             feelings: pending.feelings,
             scentFamilies: pending.scentFamilies,

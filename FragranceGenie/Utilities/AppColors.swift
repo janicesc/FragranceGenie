@@ -1,13 +1,28 @@
 import SwiftUI
 
 extension Color {
-    /// Main maroon color for buttons, borders, and accents
-    static let appMaroon = Color(hex: "4e1611")
+    /// Main dark gray/black color for buttons, borders, and accents (prototype: #252024)
+    static let appMaroon = Color(hex: "252024")
     
-    /// Maroon with opacity variations
+    /// Dark gray with opacity variations
     static func appMaroon(opacity: Double) -> Color {
         Color.appMaroon.opacity(opacity)
     }
+    
+    /// Beige/off-white background color (prototype: #f5efea)
+    static let appBeige = Color(hex: "f5efea")
+    
+    /// Dusty blue/lavender accent color (prototype: #aab0c5)
+    static let appDustyBlue = Color(hex: "aab0c5")
+    
+    /// Secondary gray text color (prototype: #757575)
+    static let appSecondaryGray = Color(hex: "757575")
+    
+    /// Placeholder text color (prototype: #959595)
+    static let appPlaceholderGray = Color(hex: "959595")
+    
+    /// Light gray for image placeholders (prototype: #e8e8e8)
+    static let appLightGray = Color(hex: "e8e8e8")
 }
 
 extension Color {

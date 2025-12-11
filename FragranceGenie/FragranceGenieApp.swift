@@ -22,6 +22,7 @@ struct FragranceGenieApp: App {
                 .environmentObject(fragranceService)
                 .environmentObject(quizService)
                 .environmentObject(savedFragranceService)
+                .background(Color.appBeige.ignoresSafeArea(.all))
         }
     }
 }

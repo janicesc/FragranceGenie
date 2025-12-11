@@ -4,26 +4,36 @@ struct FragranceDetailView: View {
     let fragrance: Fragrance
     @EnvironmentObject var savedFragranceService: SavedFragranceService
     @EnvironmentObject var fragranceService: FragranceService
+    @EnvironmentObject var authService: AuthService
     @State private var isSaved = false
     @State private var isLoadingSaved = false
     @State private var showError = false
     @State private var errorMessage: String?
     
+    @State private var activeNoteCategory: NoteCategory = .top
+    @Environment(\.dismiss) var dismiss
+    
+    enum NoteCategory {
+        case top, middle, base
+    }
+    
     var body: some View {
-        ScrollView {
+        ZStack {
+            // Background
+            Color.appBeige
+                .ignoresSafeArea(.all)
+            
             VStack(spacing: 0) {
-                // Hero Image
+                // Hero Image with header buttons
+                ZStack(alignment: .top) {
+                    ZStack {
+                        Color.white
+                        
                 AsyncImage(url: URL(string: fragrance.imageUrl)) { phase in
                     switch phase {
                     case .empty:
                         Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.appMaroon(opacity: 0.2), Color.gray.opacity(0.2)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                                    .fill(Color.white)
                             .overlay(
                                 Image(systemName: "photo")
                                     .font(.system(size: 50))
@@ -32,16 +42,11 @@ struct FragranceDetailView: View {
                     case .success(let image):
                         image
                             .resizable()
-                            .scaledToFill()
+                                    .scaledToFit()
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .failure:
                         Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.appMaroon(opacity: 0.2), Color.gray.opacity(0.2)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                                    .fill(Color.white)
                             .overlay(
                                 Image(systemName: "photo")
                                     .font(.system(size: 50))
@@ -51,178 +56,240 @@ struct FragranceDetailView: View {
                         EmptyView()
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 350, maxHeight: 350)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 384, maxHeight: 384)
                 .clipped()
-                .overlay(
-                    // Gradient overlay for better text readability
-                    LinearGradient(
-                        colors: [Color.clear, Color.black.opacity(0.3)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                    
+                    // Header buttons - positioned at corners
+                    VStack {
+                        HStack {
+                            Button(action: {
+                                dismiss()
+                            }) {
+                                Image(systemName: "arrow.left")
+                                    .foregroundColor(.black)
+                                    .font(.system(size: 16))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.white)
+                                    .clipShape(Circle())
+                                    .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+                            }
+                            
+                            Spacer()
+                            
+                            Button(action: toggleSave) {
+                                Image(systemName: isSaved ? "heart.fill" : "heart")
+                                    .foregroundColor(.black)
+                                    .font(.system(size: 16))
+                                    .frame(width: 36, height: 36)
+                                    .background(Color.white)
+                                    .clipShape(Circle())
+                                    .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+                            }
+                            .disabled(isLoadingSaved)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
+                        
+                        Spacer()
+                    }
+                }
                 
-                VStack(alignment: .leading, spacing: 20) {
-                    // Header Info
-                    VStack(alignment: .leading, spacing: 12) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 15) {
+                
+                        // Brand and Name
+                        Text(fragrance.brand)
+                            .font(.appSubheadline)
+                            .foregroundColor(.appSecondaryGray)
+                            .padding(.top, -3)
+                        
                         Text(fragrance.name)
                             .font(.appLargeTitle)
-                            .lineLimit(nil)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundColor(.appMaroon)
+                            .padding(.top, -1)
                         
-                        Text(fragrance.brand)
-                            .font(.appTitle2)
-                            .foregroundColor(.secondary)
-                            .lineLimit(nil)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        
-                        // Rating and Price Tier
-                        HStack(spacing: 16) {
-                            if let rating = fragrance.ratingValue {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "star.fill")
-                                        .foregroundColor(.yellow)
-                                    Text(String(format: "%.1f", rating))
-                                        .font(.appHeadline)
-                                }
-                            }
-                            
-                            Text(fragrance.priceTierDisplay)
-                                .font(.appHeadline)
-                                .foregroundColor(.appMaroon)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.appMaroon(opacity: 0.15))
-                                .cornerRadius(8)
-                            
-                            if let gender = fragrance.gender {
-                                Text(gender.capitalized)
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(Color.gray.opacity(0.1))
-                                    .cornerRadius(8)
-                            }
-                            
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 20)
-                    
-                    Divider()
-                        .padding(.horizontal, 20)
-                    
-                    // Action Buttons
-                    HStack(spacing: 12) {
-                        // Save/Unsave Button
-                        Button(action: toggleSave) {
-                            HStack {
-                                if isLoadingSaved {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                } else {
-                                    Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                                }
-                                Text(isSaved ? "Saved" : "Save")
-                            }
-                            .font(.appHeadline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(isSaved ? Color.appMaroon : Color.gray)
-                            .cornerRadius(10)
-                        }
-                        .disabled(isLoadingSaved)
-                        
-                        // Purchase Button
-                        if let purchaseUrl = fragrance.purchaseUrl, let url = URL(string: purchaseUrl) {
-                            Link(destination: url) {
-                                HStack {
-                                    Image(systemName: "cart")
-                                    Text("Buy Now")
-                                }
-                                .font(.appHeadline)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(Color.appMaroon)
-                                .cornerRadius(10)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    
-                    // Description
-                    if let description = fragrance.description {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("About")
-                                .font(.appTitle3)
-                            
+                        // Description
+                        if let description = fragrance.description {
                             Text(description)
                                 .font(.appBody)
-                                .foregroundColor(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundColor(.appMaroon)
+                                .padding(.top, 3)
                         }
-                        .padding(.horizontal, 20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    
-                    // Notes Section
-                    if !fragrance.topNotes.isEmpty || !fragrance.middleNotes.isEmpty || !fragrance.baseNotes.isEmpty {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Fragrance Notes")
-                                .font(.appTitle3)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            
-                            if !fragrance.topNotes.isEmpty {
-                                NoteSection(title: "Top Notes", notes: fragrance.topNotes)
-                            }
-                            
-                            if !fragrance.middleNotes.isEmpty {
-                                NoteSection(title: "Middle Notes", notes: fragrance.middleNotes)
-                            }
-                            
-                            if !fragrance.baseNotes.isEmpty {
-                                NoteSection(title: "Base Notes", notes: fragrance.baseNotes)
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    
-                    // Accords Section
-                    if !fragrance.accords.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Accords")
-                                .font(.appTitle3)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
-                                ForEach(fragrance.accords, id: \.self) { accord in
-                                    Text(accord.capitalized)
+                        
+                        // Rating, Reviews, Price Range, Gender
+                        HStack(spacing: 8) {
+                            // Star rating
+                            if let rating = fragrance.ratingValue {
+                                HStack(spacing: 2) {
+                                    ForEach(0..<5) { index in
+                                        Image(systemName: index < Int(rating) ? "star.fill" : "star")
+                                            .foregroundColor(.appMaroon)
+                                            .font(.system(size: 16))
+                                    }
+                                }
+                                
+                                Text("\(String(format: "%.1f", rating))/5")
+                                    .font(.appSubheadline)
+                                    .foregroundColor(.appMaroon)
+                                
+                                if let count = fragrance.ratingCount {
+                                    Text("(\(count) reviews)")
                                         .font(.appSubheadline)
+                                        .foregroundColor(.appSecondaryGray)
+                                } else {
+                                    Text("(reviews)")
+                                        .font(.appSubheadline)
+                                        .foregroundColor(.appSecondaryGray)
+                                }
+                            }
+                            
+                            // Price range
+                            Text(fragrance.priceTierDisplay)
+                                .font(.appSubheadline)
+                                .foregroundColor(.appMaroon)
+                            
+                            // Gender
+                            if let gender = fragrance.gender {
+                                Text(gender.capitalized)
+                                    .font(.appSubheadline)
+                                    .foregroundColor(.appSecondaryGray)
+                        }
+                    }
+                        .padding(.top, 3)
+                    
+                        // Price
+                        if let priceTier = PriceTier(rawValue: fragrance.priceTier) {
+                            Text("$\(priceTier == .budget ? "100" : priceTier == .midRange ? "140" : "200")")
+                                .font(.appTitle)
+                                .foregroundColor(.appMaroon)
+                                .padding(.top, 7)
+                        }
+                        
+                        // Scent Family Labels (previously Accords)
+                        if !fragrance.accords.isEmpty {
+                            VStack(alignment: .leading, spacing: 11) {
+                                Text("Scents")
+                                    .font(.appMartinaPlantijn(size: 18, weight: .semibold))
+                                    .foregroundColor(.appMaroon)
+                                
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(fragrance.accords, id: \.self) { accord in
+                                            Text(accord.capitalized)
+                                                .font(.appSans(size: 14, weight: .regular))
+                                                .foregroundColor(.appMaroon)
+                                                .padding(.horizontal, 16)
+                                                .padding(.vertical, 8)
+                                                .background(Color.white)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 30)
+                                                        .stroke(Color.appMaroon, lineWidth: 1)
+                                                )
+                                                .cornerRadius(30)
+                                        }
+                                    }
+                                }
+                        }
+                            .padding(.top, 12)
+                    }
+                    
+                        // Fragrance Notes with Tabs
+                    if !fragrance.topNotes.isEmpty || !fragrance.middleNotes.isEmpty || !fragrance.baseNotes.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                // Tabs
+                                HStack(spacing: 32) {
+                                    Button(action: { activeNoteCategory = .top }) {
+                                        VStack(spacing: 4) {
+                                            Text("Top")
+                                                .font(.appSubheadline)
+                                                .foregroundColor(activeNoteCategory == .top ? .appMaroon : .appSecondaryGray)
+                            
+                                            if activeNoteCategory == .top {
+                                                Rectangle()
+                                                    .fill(Color.appMaroon)
+                                                    .frame(height: 2)
+                            }
+                                        }
+                                    }
+                                    
+                                    Button(action: { activeNoteCategory = .middle }) {
+                                        VStack(spacing: 4) {
+                                            Text("Middle")
+                                                .font(.appSubheadline)
+                                                .foregroundColor(activeNoteCategory == .middle ? .appMaroon : .appSecondaryGray)
+                                            
+                                            if activeNoteCategory == .middle {
+                                                Rectangle()
+                                                    .fill(Color.appMaroon)
+                                                    .frame(height: 2)
+                    }
+                                        }
+                                    }
+                                    
+                                    Button(action: { activeNoteCategory = .base }) {
+                                        VStack(spacing: 4) {
+                                            Text("Base")
+                                                .font(.appSubheadline)
+                                                .foregroundColor(activeNoteCategory == .base ? .appMaroon : .appSecondaryGray)
+                                            
+                                            if activeNoteCategory == .base {
+                                                Rectangle()
+                                                    .fill(Color.appMaroon)
+                                                    .frame(height: 2)
+                                            }
+                                        }
+                                    }
+                                    
+                                    Spacer()
+                                }
+                                .padding(.bottom, 8)
+                                
+                                // Notes
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(currentNotes, id: \.self) { note in
+                                            Text(note)
+                                                .font(.appSans(size: 14, weight: .regular))
                                         .foregroundColor(.appMaroon)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .background(Color.appMaroon(opacity: 0.15))
-                                        .cornerRadius(8)
+                                                .padding(.horizontal, 16)
+                                                .padding(.vertical, 8)
+                                                .background(Color.white)
+                                                .cornerRadius(30)
+                                        }
                                 }
                             }
                         }
-                        .padding(.horizontal, 20)
+                            .padding(.top, 24)
                     }
                     
-                    Spacer(minLength: 40)
+                        Spacer(minLength: 100)
                 }
-                .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 29)
+                }
             }
-            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottomTrailing) {
+                // Floating Purchase Button - pinned to screen
+                // For authenticated users: padding accounts for tab bar (70pt)
+                // For guest users: reduced padding since no navigation bar (24pt)
+                if let purchaseUrl = fragrance.purchaseUrl, let url = URL(string: purchaseUrl) {
+                    Link(destination: url) {
+                        Text("Purchase")
+                            .font(.appSans(size: 18, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 40)
+                            .padding(.vertical, 12)
+                            .background(Color.appMaroon)
+                            .cornerRadius(30)
+                            .shadow(color: Color.black.opacity(0.25), radius: 8, x: 0, y: 4)
+                    }
+                    .padding(.trailing, 24)
+                    .padding(.bottom, authService.isAuthenticated ? 70 : 24)
+                }
+            }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarHidden(true)
         .onAppear {
             checkIfSaved()
             trackView()
@@ -269,35 +336,22 @@ struct FragranceDetailView: View {
         Task {
             try? await fragranceService.trackAction(fragranceId: fragrance.id, action: .viewed)
         }
-    }
 }
 
-// MARK: - Note Section
-
-struct NoteSection: View {
-    let title: String
-    let notes: [String]
+    // MARK: - Computed Properties
     
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.appHeadline)
-                .foregroundColor(.secondary)
-            
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
-                ForEach(notes, id: \.self) { note in
-                    Text(note)
-                        .font(.appSubheadline)
-                        .foregroundColor(.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(6)
-                }
-            }
+    private var currentNotes: [String] {
+        switch activeNoteCategory {
+        case .top:
+            return fragrance.topNotes
+        case .middle:
+            return fragrance.middleNotes
+        case .base:
+            return fragrance.baseNotes
         }
     }
 }
+
 
 
 #Preview {
@@ -311,6 +365,7 @@ struct NoteSection: View {
                 imageUrl: "https://example.com/image.jpg",
                 purchaseUrl: "https://example.com",
                 ratingValue: 4.5,
+                ratingCount: 100,
                 topNotes: ["Bergamot", "Lemon", "Orange"],
                 middleNotes: ["Jasmine", "Rose", "Lily"],
                 baseNotes: ["Sandalwood", "Musk", "Vanilla"],
@@ -327,6 +382,7 @@ struct NoteSection: View {
         )
         .environmentObject(SavedFragranceService())
         .environmentObject(FragranceService())
+        .environmentObject(AuthService())
     }
 }
 

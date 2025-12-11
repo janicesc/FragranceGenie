@@ -11,6 +11,7 @@ struct ContentView: View {
     @EnvironmentObject var authService: AuthService
     @EnvironmentObject var quizService: QuizService
     @State private var showQuiz = false
+    @State private var showWelcome = true
     @State private var hasSeenQuiz = UserDefaults.standard.bool(forKey: "has_seen_quiz")
     
     var body: some View {
@@ -18,16 +19,30 @@ struct ContentView: View {
             if authService.isAuthenticated {
                 MainTabView()
             } else {
-                // Guest mode: show quiz first, then sign-in
-                if !hasSeenQuiz && quizService.recommendations.isEmpty {
+                // Guest mode: show welcome, then quiz, then results
+                if showWelcome && !hasSeenQuiz && quizService.recommendations.isEmpty {
+                    // Show welcome screen for first-time users
+                    WelcomeView(onStart: {
+                        showWelcome = false
+                        showQuiz = true
+                    })
+                } else if showQuiz && !hasSeenQuiz && quizService.recommendations.isEmpty {
                     // Show quiz for first-time users
                     QuizView()
-                        .onAppear {
-                            showQuiz = true
-                        }
                 } else if !quizService.recommendations.isEmpty {
                     // Show results if quiz was completed
-                    QuizResultsView()
+                    QuizResultsView(
+                        onBack: {
+                            // Go back to quiz (Step 4 - budget step)
+                            // Clear recommendations to show quiz again
+                            quizService.recommendations = []
+                            // Ensure welcome screen doesn't show
+                            showWelcome = false
+                            showQuiz = true
+                            // Reset hasSeenQuiz so quiz can be shown
+                            hasSeenQuiz = false
+                        }
+                    )
                 } else {
                     // Show sign-in for returning guests
                     SignInView()
@@ -45,13 +60,26 @@ struct ContentView: View {
             }
         }
         .onChange(of: authService.isAuthenticated) { oldValue, newValue in
-            // When user authenticates, save pending quiz if exists
-            if newValue && !oldValue && quizService.pendingQuiz != nil {
-                Task {
-                    do {
-                        try await quizService.savePendingQuiz()
-                    } catch {
-                        print("Failed to save pending quiz: \(error.localizedDescription)")
+            // When user signs out, clear quiz state
+            if !newValue && oldValue {
+                // User signed out - clear all quiz-related state
+                quizService.recommendations = []
+                quizService.currentQuiz = nil
+                quizService.pendingQuiz = nil
+                // Reset quiz flags for guest mode
+                hasSeenQuiz = false
+                showQuiz = false
+                showWelcome = true
+                UserDefaults.standard.set(false, forKey: "has_seen_quiz")
+            } else if newValue && !oldValue {
+                // When user authenticates, save pending quiz if exists
+                if quizService.pendingQuiz != nil {
+                    Task {
+                        do {
+                            try await quizService.savePendingQuiz()
+                        } catch {
+                            print("Failed to save pending quiz: \(error.localizedDescription)")
+                        }
                     }
                 }
             }

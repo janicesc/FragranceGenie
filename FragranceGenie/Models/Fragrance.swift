@@ -9,6 +9,7 @@ struct Fragrance: Codable, Identifiable, Equatable {
     let imageUrl: String
     let purchaseUrl: String?
     let ratingValue: Double?
+    let ratingCount: Int?
     let topNotes: [String]
     let middleNotes: [String]
     let baseNotes: [String]
@@ -30,6 +31,7 @@ struct Fragrance: Codable, Identifiable, Equatable {
         case imageUrl = "image_url"
         case purchaseUrl = "purchase_url"
         case ratingValue = "rating_value"
+        case ratingCount = "rating_count"
         case topNotes = "top_notes"
         case middleNotes = "middle_notes"
         case baseNotes = "base_notes"

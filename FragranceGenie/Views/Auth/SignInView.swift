@@ -9,116 +9,158 @@ struct SignInView: View {
     @State private var showingQuiz = false
     
     var body: some View {
-        VStack(spacing: 24) {
-            // Header
-            VStack(spacing: 8) {
-                Text("Fragrance Genie")
-                    .font(.appLargeTitle)
-                
-                Text("Find your perfect scent")
-                    .font(.appSubheadline)
-                    .foregroundColor(.secondary)
-            }
-            .padding(.top, 56)
-            .padding(.bottom, 36)
+        ZStack {
+            // Background
+            Color.appBeige
+                .ignoresSafeArea(.all)
             
-            // Form
-            VStack(spacing: 20) {
-                // Email field
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Email")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+            VStack(spacing: 0) {
+                Spacer()
+                
+                VStack(spacing: 0) {
+                    // Header - centered
+                    VStack(spacing: 8) {
+                        Text("Fragrance Genie")
+                            .font(.appSerif(size: 32, weight: .regular))
+                            .foregroundColor(.appMaroon)
+                        
+                        Text("Find your perfect scent")
+                            .font(.appSans(size: 16, weight: .regular))
+                            .foregroundColor(.appSecondaryGray)
+                    }
+                    .padding(.bottom, 40)
                     
-                    TextField("Enter your email", text: $email)
-                        .textFieldStyle(.roundedBorder)
-                        .textContentType(.emailAddress)
-                        .autocapitalization(.none)
-                        .keyboardType(.emailAddress)
-                }
-                
-                // Password field
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Password")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    SecureField("Enter your password", text: $password)
-                        .textFieldStyle(.roundedBorder)
-                        .textContentType(.password)
-                }
-                
-                // Error message
-                if let error = authService.errorMessage {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                
-                // Sign in button
-                Button {
-                    Task {
-                        do {
-                            try await authService.signIn(email: email, password: password)
-                            // Save pending quiz if exists
-                            if quizService.pendingQuiz != nil {
-                                try? await quizService.savePendingQuiz()
+                    // Form
+                    VStack(spacing: 24) {
+                        // Email field
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Email")
+                                .font(.appSans(size: 14, weight: .regular))
+                                .foregroundColor(.appSecondaryGray)
+                            
+                            TextField("Enter your email", text: $email)
+                                .textFieldStyle(PlainTextFieldStyle())
+                                .textContentType(.emailAddress)
+                                .autocapitalization(.none)
+                                .keyboardType(.emailAddress)
+                                .font(.appSans(size: 16, weight: .regular))
+                                .foregroundColor(Color(hex: "1E1E1E"))
+                                .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(Color.white)
+                            .cornerRadius(12)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(Color(hex: "D9D9D9"), lineWidth: 1)
+                            )
+                        }
+                        
+                        // Password field
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Password")
+                                .font(.appSans(size: 14, weight: .regular))
+                                .foregroundColor(.appSecondaryGray)
+                            
+                            ZStack(alignment: .leading) {
+                                if password.isEmpty {
+                                    Text("Enter your password")
+                                        .font(.appSans(size: 16, weight: .regular))
+                                        .foregroundColor(Color(hex: "C7C7C7"))
+                                        .padding(.horizontal, 16)
+                                }
+                                SecureField("", text: $password)
+                                    .textFieldStyle(PlainTextFieldStyle())
+                                    .textContentType(.password)
+                                    .font(.appSans(size: 16, weight: .regular))
+                                    .foregroundColor(Color(hex: "1E1E1E"))
+                                    .padding(.horizontal, 16)
                             }
-                        } catch {
-                            // Error handled by authService.errorMessage
+                            .padding(.vertical, 12)
+                            .background(Color.white)
+                            .cornerRadius(12)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(Color(hex: "D9D9D9"), lineWidth: 1)
+                            )
+                            
+                            // Error message - positioned below password field with same spacing as SignUpView
+                            if let error = authService.errorMessage {
+                                Text(error)
+                                    .font(.appSans(size: 12, weight: .regular))
+                                    .foregroundColor(Color(hex: "8B0000")) // Maroon dark red
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        
+                        // Sign In button
+                        Button {
+                            Task {
+                                do {
+                                    try await authService.signIn(email: email, password: password)
+                                    // Save pending quiz if exists
+                                    if quizService.pendingQuiz != nil {
+                                        try? await quizService.savePendingQuiz()
+                                    }
+                                } catch {
+                                    // Error handled by authService.errorMessage
+                                }
+                            }
+                        } label: {
+                            if authService.isLoading {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 56)
+                                    .background(Color.appMaroon)
+                                    .cornerRadius(12)
+                            } else {
+                                Text("Sign In")
+                                    .font(.appSans(size: 18, weight: .medium))
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 56)
+                                    .background(Color.appMaroon)
+                                    .cornerRadius(12)
+                            }
+                        }
+                        .disabled(authService.isLoading || email.isEmpty || password.isEmpty)
+                        
+                        // Sign Up link
+                        HStack(spacing: 0) {
+                            Text("Don't have an account? ")
+                                .font(.appSans(size: 14, weight: .regular))
+                                .foregroundColor(.appSecondaryGray)
+                            
+                            Button("Sign Up") {
+                                showingSignUp = true
+                            }
+                            .font(.appSans(size: 14, weight: .medium))
+                            .foregroundColor(.appMaroon)
+                        }
+                        
+                        // Take Quiz button
+                        Button {
+                            showingQuiz = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 20, weight: .regular))
+                                Text("Take Quiz")
+                            }
+                            .font(.appSans(size: 18, weight: .medium))
+                            .foregroundColor(.appMaroon)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(Color(hex: "AAB0C5"))
+                            .cornerRadius(12)
                         }
                     }
-                } label: {
-                    if authService.isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                    } else {
-                        Text("Sign In")
-                            .font(.appHeadline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(Color.appMaroon)
-                            .cornerRadius(10)
-                    }
+                    .frame(maxWidth: 400)
+                    .padding(.horizontal, 32)
                 }
-                .disabled(authService.isLoading || email.isEmpty || password.isEmpty)
-            }
-            .padding(.horizontal, 24)
-            
-            // Sign up link
-            HStack {
-                Text("Don't have an account?")
-                    .foregroundColor(.secondary)
                 
-                Button("Sign Up") {
-                    showingSignUp = true
-                }
-                .foregroundColor(.appMaroon)
+                Spacer()
             }
-            .padding(.top, 20)
-            
-            // Take Quiz button
-            Button {
-                showingQuiz = true
-            } label: {
-                HStack {
-                    Image(systemName: "sparkles")
-                    Text("Take Quiz")
-                }
-                .font(.appHeadline)
-                .foregroundColor(.appMaroon)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color.appMaroon(opacity: 0.15))
-                .cornerRadius(10)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            
-            Spacer()
         }
         .sheet(isPresented: $showingSignUp) {
             SignUpView()
@@ -134,4 +176,3 @@ struct SignInView: View {
         .environmentObject(AuthService())
         .environmentObject(QuizService())
 }
-

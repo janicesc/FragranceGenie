@@ -266,6 +266,7 @@ struct RecommendationRowCard: View {
                 imageUrl: "https://example.com/image.jpg",
                 purchaseUrl: nil,
                 ratingValue: 4.5,
+                ratingCount: 75,
                 topNotes: [],
                 middleNotes: [],
                 baseNotes: [],
